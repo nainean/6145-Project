@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>假肢手抓握力仿真实验</title>
+<style>
+  :root{font:16px/1.55 system-ui,sans-serif;color:#192b37;background:#f3f6f7}
+  *{box-sizing:border-box} main{max-width:1160px;margin:auto;padding:36px 24px 60px}
+  h1,h2,h3,p{margin:0} h1{font-size:clamp(26px,4vw,42px);line-height:1.16}
+  header p,section>p{margin-top:10px;color:#435864} header,section{margin-bottom:32px}
+  .cards,.plots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+  .card,.plot{background:white;border:1px solid #d9e2e6;border-radius:12px;padding:14px}
+  .card strong{display:block;font-size:32px;font-variant-numeric:tabular-nums}
+  .controls,.legend{display:flex;flex-wrap:wrap;gap:12px 20px;margin-top:14px;align-items:center}
+  select,button{font:inherit;padding:6px 9px;border:1px solid #8196a0;border-radius:6px;background:white;color:inherit}
+  button{cursor:pointer}.plot button{font-size:13px;padding:3px 8px}.plot-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  svg{display:block;width:100%;height:auto} .table-wrap{overflow:auto;margin-top:14px}
+  table{width:100%;border-collapse:collapse;background:white;white-space:nowrap}
+  th,td{text-align:left;padding:8px 13px;border-bottom:1px solid #d9e2e6;font-variant-numeric:tabular-nums}
+  th{background:#e5edef} .pass{color:#146140}.fail{color:#9d362b}
+  .key{display:inline-block;width:24px;margin-right:5px;border-top:3px solid;vertical-align:middle}
+  label{font-weight:600}.note{font-size:14px} a{color:#0e5b65}
+  @media(max-width:860px){.plots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:560px){.plots,.cards{grid-template-columns:1fr}main{padding-inline:14px}}
+</style>
+<main>
+<header>
+<h1>假肢手抓握力仿真实验</h1>
+<p>双指夹持 · Mamdani 模糊控制与固定抓握力对照</p>
+</header>
+<section>
+<h2>抓取结果</h2>
+<p>成功要求 5 秒内下滑不超过 10 mm、末 0.5 秒下滑速度不超过 1 mm/s，且每指接触力始终不超限。成功率只统计静态可行工况。</p>
+<p class="note" id="profile"></p>
+<div class="cards" id="overview"></div>
+</section>
+<section>
+<h2>工况对比</h2>
+<div class="controls">
+<label for="scenario">物体与摩擦系数</label><select id="scenario"></select>
+<label><input type="checkbox" id="zoom" checked> 聚焦撤去支撑后的前 0.5 秒</label>
+</div>
+<p id="case-note" aria-live="polite"></p>
+<div class="legend" id="legend"></div>
+<div class="plots" id="traces"></div>
+<div class="table-wrap" id="summary"></div>
+<p class="note">曲线在掉落时终止。稳定力为最后 0.5 秒平均接触力，掉落或末段不稳定时留空。</p>
+</section>
+<section>
+<h2>模糊控制隶属函数</h2>
+<p>控制器读取力误差与下滑速度，使用重心法计算每指目标力的调整速率。</p>
+<div class="plots" id="membership"></div>
+<div class="table-wrap" id="rules"></div>
+</section>
+<p class="note"><a href="metrics.csv" download>下载逐工况结果 CSV</a>　<a href="timeseries.csv" download>下载完整时序 CSV</a></p>
+</main>
+<script type="application/json" id="sim-data">__SIMULATION_DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("sim-data").textContent);
+const methods = {
+  fuzzy: {name:"模糊控制", color:"#00777b", dash:""},
+  fixed_nominal: {name:"标称固定力", color:"#4a56a6", dash:"7 4"},
+  fixed_high: {name:"高固定力", color:"#ae5817", dash:"2 4"}
+};
+const byId = id => document.getElementById(id);
+const scenario = byId("scenario");
+byId("profile").textContent = `${data.profile === "optimized" ? "优化配置" : "原始配置"} · 三种策略共用执行器，力跟踪时间常数 ${data.force_time_constant_ms} ms。`;
+const key = r => `${r.object}|${r.friction}`;
+const scenarios = [...new Map(data.series.map(s => [key(s.result), s.result])).values()];
+scenario.innerHTML = scenarios.map(r => `<option value="${key(r)}">物体 ${r.object} · μ = ${r.friction.toFixed(2)}${r.feasible ? "" : "（静态不可行）"}</option>`).join("");
+scenario.value = "A|0.18";
+const fmt = (v, digits=2) => v === null ? "—" : v.toFixed(digits);
+byId("overview").innerHTML = Object.entries(methods).map(([id, m]) => {
+  const cases = data.series.map(s => s.result).filter(r => r.feasible && r.method === id);
+  return `<div class="card"><div>${m.name}</div><strong style="color:${m.color}">${cases.filter(r=>r.success).length} / ${cases.length}</strong><div>可行工况抓取成功</div></div>`;
+}).join("");
+byId("legend").innerHTML = Object.values(methods).map(m =>
+  `<span><i class="key" style="border-color:${m.color};border-top-style:${m.dash ? "dashed" : "solid"}"></i>${m.name}</span>`).join("");
+
+function plot(container, id, title, xLabel, yLabel, bounds, curves, guides=[]) {
+  const [xmin,xmax,ymin,ymax] = bounds;
+  const x = v => 54 + (v-xmin)/(xmax-xmin)*268;
+  const y = v => 173 - (v-ymin)/(ymax-ymin)*145;
+  const ticks = (lo, hi) => Array.from({length:6}, (_,i)=>lo + (hi-lo)*i/5);
+  const label = v => Number(v.toFixed(2));
+  const grid = ticks(ymin,ymax).map(v => `<path d="M54 ${y(v)} H322" stroke="#dde6e9"/><text x="47" y="${y(v)+4}" text-anchor="end">${label(v)}</text>`).join("")
+    + ticks(xmin,xmax).map(v=>`<text x="${x(v)}" y="191" text-anchor="middle">${label(v)}</text>`).join("");
+  const guideLines = guides.map(g=>`<path d="M54 ${y(g.value)} H322" fill="none" stroke="#78858e" stroke-dasharray="4 4"/><text x="319" y="${y(g.value)-4}" text-anchor="end" style="paint-order:stroke;stroke:white;stroke-width:3px">${g.name}</text>`).join("");
+  const paths = curves.map(c=>`<polyline points="${c.points.map(([a,b])=>`${x(a).toFixed(2)},${y(b).toFixed(2)}`).join(" ")}" fill="none" stroke="${c.color}" stroke-width="2.2" stroke-dasharray="${c.dash || ""}"><title>${c.name}</title></polyline>`).join("");
+  const legend = curves.map((c,i)=>`<path d="M${54+i*90} 227 h14" stroke="${c.color}" stroke-width="2" stroke-dasharray="${c.dash || ""}"/><text x="${72+i*90}" y="230" font-size="9">${c.name}</text>`).join("");
+  container.insertAdjacentHTML("beforeend", `<article class="plot"><div class="plot-top"><h3>${title}</h3><button type="button" data-chart="${id}">下载 SVG</button></div>
+  <svg id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 242" role="img" aria-label="${title}" font-family="sans-serif" font-size="10" fill="#243d4a">
+    <title>${title}</title><desc>${curves.map(c=>c.name).join("、")}</desc><rect width="340" height="242" fill="white"/><text x="54" y="16">${yLabel}</text>${grid}${paths}${guideLines}
+    <path d="M54 28 V173 H322" fill="none" stroke="#5c6d77"/><text x="322" y="207" text-anchor="end">${xLabel}</text>${legend}
+  </svg></article>`);
+}
+
+function draw() {
+  const cases = data.series.filter(s=>key(s.result)===scenario.value);
+  const r = cases[0].result;
+  const duration = byId("zoom").checked ? 0.5 : 5;
+  byId("case-note").textContent = `物体 ${r.object} 的静态最低抓力为 ${fmt(r.required_force_N)} N/指，允许上限为 ${fmt(r.force_limit_N)} N/指。`;
+  const traces = byId("traces");
+  traces.innerHTML = "";
+  for (const [id,title,unit,column,scale,guides] of [
+    ["force","接触力","N/指",1,1,[{value:r.force_limit_N,name:"受力上限"}]],
+    ["velocity","下滑速度","mm/s",3,1000,[{value:1,name:"稳定阈值"}]],
+    ["slip","累计下滑","mm",4,1000,[{value:10,name:"成功距离"},{value:30,name:"掉落距离"}]]
+  ]) {
+    const curves = cases.map(c=>({...methods[c.result.method],points:c.points.filter(p=>p[0]<=duration).map(p=>[p[0],p[column]*scale])}));
+    const max = Math.max(...guides.map(g=>g.value),...curves.flatMap(c=>c.points.map(p=>p[1])));
+    plot(traces,id,title, "撤去支撑后的时间 (s)",unit,[0,duration,0,max*1.12],curves,guides);
+  }
+  byId("summary").innerHTML = `<table><thead><tr><th>控制方法</th><th>结果</th><th>最大下滑 (mm)</th><th>峰值力 (N/指)</th><th>稳定时间 (s)</th><th>稳定力 (N/指)</th><th>超限 (s)</th></tr></thead><tbody>${
+    cases.map(({result:r})=>`<tr><th scope="row">${methods[r.method].name}</th><td class="${r.success ? "pass" : "fail"}">${r.success?"成功":r.dropped?"掉落":"未达标准"}</td><td>${fmt(r.max_slip_mm)}</td><td>${fmt(r.peak_force_N)}</td><td>${fmt(r.settling_time_s,3)}</td><td>${fmt(r.stable_mean_force_N)}</td><td>${fmt(r.over_limit_s,3)}</td></tr>`).join("")
+  }</tbody></table>`;
+}
+
+const membershipLabels = [["实际力高于目标","接近目标","实际力低于目标"],["无明显滑动","轻微滑动","快速滑动"],["保持","小幅加力","大幅加力"]];
+const colors = Object.values(methods);
+for (const [index, [field, title, axis, domain, scale]] of [
+  ["error","力误差","目标力 − 实际力 (N/指)",[-1.2,1.2],1],
+  ["speed","下滑速度","速度 (mm/s)",[0,120],1000],
+  ["output","目标力调整速率","变化率 (N/指/s)",[data.output[0][0],data.output[2][3]],1]
+].entries()) {
+  const degree = (v,[a,b,c,d]) => v<a || v>d ? 0 : v>=b && v<=c ? 1 : v<b ? (v-a)/(b-a) : (d-v)/(d-c);
+  const curves = data[field].map((shape,i)=>{
+    const knots = [domain[0],...shape.map(v=>v*scale).filter(v=>v>domain[0] && v<domain[1]),domain[1]];
+    return {...colors[i],name:membershipLabels[index][i],points:knots.map(v=>[v,degree(v/scale,shape)])};
+  });
+  plot(byId("membership"),field,title,axis,"隶属度",[...domain,0,1.1],curves);
+}
+byId("rules").innerHTML = `<table><thead><tr><th>力误差</th>${membershipLabels[1].map(label=>`<th>${label}</th>`).join("")}</tr></thead><tbody>${data.rules.map((row,i)=>`<tr><th scope="row">${membershipLabels[0][i]}</th>${row.map(j=>`<td>${membershipLabels[2][j]}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+
+byId("scenario").addEventListener("change",draw);
+byId("zoom").addEventListener("change",draw);
+document.addEventListener("click",event=>{
+  const id=event.target.dataset.chart;
+  if(!id) return;
+  const svg=byId(id).cloneNode(true);
+  svg.setAttribute("width","680");
+  svg.setAttribute("height","484");
+  const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:"image/svg+xml"}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download=`${id}-${scenario.value.replace("|","-")}.svg`;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+draw();
+</script>
+</html>
