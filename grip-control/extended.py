@@ -11,13 +11,13 @@ from random import Random
 from time import perf_counter
 
 from extended_outputs import write_outputs
-from simulate import ACTUATOR_RATE, GRAVITY, PROFILES, fuzzy_rate
+from fuzzy_control import ACTUATOR_RATE, GRAVITY, OPTIMIZED_PROFILE, fuzzy_rate
 
 DT = 0.004
 DURATION = 5
 STEPS = round(DURATION / DT)
 HOLD_STEPS = round(0.5 / DT)
-TAU = PROFILES["optimized"].force_time_constant
+TAU = OPTIMIZED_PROFILE.force_time_constant
 METHODS = ("linear_ramp", "two_signal", "multi_signal")
 FRICTIONS = (0.22, 0.30, 0.42, 0.60)
 
@@ -48,7 +48,7 @@ def clamp(value, low, high):
 @lru_cache(maxsize=8192)
 def slip_rule(error_bin, speed_bin):
     # Sample the same Mamdani controller on a grid shared by both fuzzy methods.
-    return fuzzy_rate(error_bin * 0.04, speed_bin * 0.001, PROFILES["optimized"])
+    return fuzzy_rate(error_bin * 0.04, speed_bin * 0.001, OPTIMIZED_PROFILE)
 
 
 def ramp(value, low, high):

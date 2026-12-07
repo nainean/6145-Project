@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>假肢抓握多因素反馈实验</title>
+<title>Prosthetic Grip Control Experiment</title>
 <style>
 :root{font:16px/1.55 system-ui,sans-serif;color:#172d3d;background:#f3f7f7}
 *{box-sizing:border-box} main{max-width:1150px;margin:auto;padding:36px 24px}
@@ -19,32 +19,32 @@ svg{width:100%;height:auto;display:block;background:white;border:1px solid #d4e1
 @media(max-width:650px){.chart-grid{grid-template-columns:1fr}.bar{grid-template-columns:7rem 1fr 5rem}main{padding:24px 12px}}
 </style>
 <main>
-<header><h1>假肢抓握多因素反馈实验</h1><p id="run" class="quiet"></p></header>
-<section><h2>四种扰动下的抓取表现</h2><label>扰动 <select id="condition"></select></label><div id="bars"></div><p id="counts" class="quiet"></p><p class="quiet">线性增力从初始目标力均匀增加，5 秒时达到原高固定力目标。成功率分母为整段工况内静态可行的配对试验。成功要求下滑 ≤10 mm、末段稳定且物体压缩不超限。</p></section>
-<section><h2>逐工况曲线</h2><label>工况 <select id="case"></select></label><p id="scenario"></p><div id="legend"></div><div class="chart-grid" id="charts"></div><div class="wrap" id="tab"></div><p class="quiet">曲线使用选定工况的第 1 次随机重复。掉落后曲线停止。负载与摩擦曲线是三种方法共用的外部工况。</p></section>
-<p><a href="results.md">Markdown 结果摘要</a>　<a href="strategy-success-rates.svg" download>下载总体成功率图 SVG</a>　<a href="metrics.csv" download>下载逐次试验数据 CSV</a></p>
+<header><h1>Prosthetic Grip Control Experiment</h1><p id="run" class="quiet"></p></header>
+<section><h2>Grasp Success by Condition</h2><label>Condition <select id="condition"></select></label><div id="bars"></div><p id="counts" class="quiet"></p><p class="quiet">The linear target force increases at a constant rate over 5 s. Success rates use statically feasible paired trials. A successful grasp met the slip, stability, force, and compression limits.</p></section>
+<section><h2>Grip Traces by Scenario</h2><label>Scenario <select id="case"></select></label><p id="scenario"></p><div id="legend"></div><div class="chart-grid" id="charts"></div><div class="wrap" id="tab"></div><p class="quiet">Curves show the first replicate of the selected scenario and end if the object drops. The external load and friction profiles apply to all three strategies.</p></section>
+<p><a href="results.md">Markdown summary</a> <a href="strategy-success-rates.svg" download>Download success rate chart</a> <a href="metrics.csv" download>Download trial data</a></p>
 </main>
 <script id="data" type="application/json">__DATA__</script>
 <script>
 const data=JSON.parse(document.getElementById('data').textContent);
 const el=id=>document.getElementById(id);
 const methods={
- linear_ramp:['线性增力','#a34e16','3 5'],
- two_signal:['双输入模糊','#4354a2','8 4'],
- multi_signal:['多因素模糊','#007975','']
+ linear_ramp:['Linear force ramp','#a34e16','3 5'],
+ two_signal:['Two-input fuzzy','#4354a2','8 4'],
+ multi_signal:['Multi-factor fuzzy','#007975','']
 };
-el('run').textContent=`64 个工况，每工况 ${data.min_repeats===data.max_repeats?data.min_repeats:`${data.min_repeats}–${data.max_repeats}`} 次随机重复。每种策略 ${data.trials_per_strategy.toLocaleString()} 次配对试验，共 ${data.runs.toLocaleString()} 次运行。计算与 CSV 写入耗时 ${data.runtime.toFixed(1)} 秒。`;
+el('run').textContent=`64 scenarios with ${data.min_repeats===data.max_repeats?data.min_repeats:`${data.min_repeats}–${data.max_repeats}`} replicates each. Each strategy ran on ${data.trials_per_strategy.toLocaleString()} paired trials, for ${data.runs.toLocaleString()} total runs. Simulation and CSV writing took ${data.runtime.toFixed(1)} s.`;
 el('legend').innerHTML=Object.values(methods).map(([label,color,dash])=>`<span class="key" style="border-color:${color};border-bottom-style:${dash?'dashed':'solid'}">${label}</span>`).join('');
-const labels={All:'全部',Steady:'稳态','Load pulse':'负载脉冲','Friction drop':'摩擦下降',Combined:'组合扰动'};
+const labels={All:'All conditions',Steady:'Steady','Load pulse':'Load pulse','Friction drop':'Friction drop',Combined:'Combined'};
 el('condition').innerHTML=Object.entries(labels).map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
 el('case').innerHTML=data.examples.map((c,i)=>`<option value="${i}">${c.object} · μ ${c.friction.toFixed(2)} · ${labels[c.condition]}</option>`).join('');
 el('case').value='26';
 function bars(){
  const group=data.summary.filter(r=>r.condition===el('condition').value);
- el('counts').textContent=`每种策略配对试验 ${group[0].total.toLocaleString()} 次，其中 ${group[0].feasible.toLocaleString()} 次静态可行。`;
+ el('counts').textContent=`${group[0].total.toLocaleString()} paired trials per strategy, of which ${group[0].feasible.toLocaleString()} were statically feasible.`;
  el('bars').innerHTML=group.map(r=>{
   const [label,color]=methods[r.method], pct=r.feasible?100*r.success/r.feasible:0;
-  return `<div class="bar"><span>${label}</span><div class="track"><div style="width:${pct}%;background:${color}"></div></div><b>${r.feasible?`${r.success}/${r.feasible} · ${pct.toFixed(1)}%`:'无可行工况'}</b></div>`;
+  return `<div class="bar"><span>${label}</span><div class="track"><div style="width:${pct}%;background:${color}"></div></div><b>${r.feasible?`${r.success}/${r.feasible} · ${pct.toFixed(1)}%`:'No feasible trials'}</b></div>`;
  }).join('');
 }
 function chart(title, curves, limit){
@@ -54,19 +54,19 @@ function chart(title, curves, limit){
  const ticks=Array.from({length:5},(_,i)=>yMax*i/4);
  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}" font-family="system-ui" font-size="11" fill="#243c48"><text x="${M}" y="20" font-size="14" font-weight="bold">${title}</text>
  ${ticks.map(v=>`<path d="M${M} ${Y(v)} H${w-R}" stroke="#dde7e8"/><text x="${M-5}" y="${Y(v)+4}" text-anchor="end">${+v.toFixed(2)}</text>`).join('')}
- ${[0,1,2,3,4,5].map(t=>`<text x="${X(t)}" y="${h-19}" text-anchor="middle">${t}</text>`).join('')}<text x="${w-R}" y="${h-5}" text-anchor="end">时间 (s)</text>
- ${limit?`<path d="M${M} ${Y(limit)} H${w-R}" stroke="#7d8c91" stroke-dasharray="3 3"/><text x="${w-R-3}" y="${Y(limit)-4}" text-anchor="end">阈值 ${limit}</text>`:''}
+ ${[0,1,2,3,4,5].map(t=>`<text x="${X(t)}" y="${h-19}" text-anchor="middle">${t}</text>`).join('')}<text x="${w-R}" y="${h-5}" text-anchor="end">Time (s)</text>
+ ${limit?`<path d="M${M} ${Y(limit)} H${w-R}" stroke="#7d8c91" stroke-dasharray="3 3"/><text x="${w-R-3}" y="${Y(limit)-4}" text-anchor="end">Limit ${limit}</text>`:''}
  ${curves.map(({color,dash,points})=>`<polyline fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="${dash}" points="${points.map(([t,v])=>`${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>`).join('')}</svg>`;
 }
 function cases(){
  const c=data.examples[Number(el('case').value)], pairs=Object.entries(c.traces);
  const ref=c.traces.multi_signal;
- el('scenario').textContent=`随机重复 1 · ${ref.result.feasible?'静态可行':'静态不可行'} · 每指力上限 ${c.force_limit} N · 单侧压缩上限 ${c.compression_limit.toFixed(1)} mm`;
- el('charts').innerHTML=[['接触力 (N/指)',1,c.force_limit],['累计下滑 (mm)',2,10],['单侧压缩 (mm)',3,c.compression_limit],['下滑速度 (mm/s)',6,1]].map(([title,index,limit])=>chart(title,
+ el('scenario').textContent=`Replicate 1 · ${ref.result.feasible?'Statically feasible':'Statically infeasible'} · Force limit ${c.force_limit} N per finger · Compression limit ${c.compression_limit.toFixed(1)} mm per side`;
+ el('charts').innerHTML=[['Contact force (N/finger)',1,c.force_limit],['Cumulative slip (mm)',2,10],['Compression per side (mm)',3,c.compression_limit],['Slip speed (mm/s)',6,1]].map(([title,index,limit])=>chart(title,
    pairs.map(([k,v])=>({color:methods[k][1],dash:methods[k][2],points:v.points.map(p=>[p[0],p[index]])})),limit)).join('')
-   + [[4,'外部等效负载 (N)'],[5,'实际摩擦系数']].map(([i,title])=>chart(title,[{color:'#4f6270',dash:'',
+   + [[4,'Downward load (N)'],[5,'Friction coefficient']].map(([i,title])=>chart(title,[{color:'#4f6270',dash:'',
      points:pairs.reduce((a,b)=>a[1].points.length>b[1].points.length?a:b)[1].points.map(p=>[p[0],p[i]])}])).join('');
- el('tab').innerHTML=`<table><thead><tr><th>策略</th><th>抓取结果</th><th>下滑 mm</th><th>峰值 N/指</th><th>峰值压缩 mm</th></tr></thead><tbody>${pairs.map(([k,{result:r}])=>`<tr><th>${methods[k][0]}</th><td>${r.success?'成功':r.dropped?'掉落':'未达判据'}</td><td>${r.slip_mm.toFixed(2)}</td><td>${r.peak_force_N.toFixed(2)}</td><td>${r.peak_compression_mm.toFixed(2)}</td></tr>`).join('')}</tbody></table>`;
+ el('tab').innerHTML=`<table><thead><tr><th>Strategy</th><th>Grasp outcome</th><th>Slip (mm)</th><th>Peak force (N/finger)</th><th>Peak compression (mm)</th></tr></thead><tbody>${pairs.map(([k,{result:r}])=>`<tr><th>${methods[k][0]}</th><td>${r.success?'Success':r.dropped?'Dropped':'Criteria not met'}</td><td>${r.slip_mm.toFixed(2)}</td><td>${r.peak_force_N.toFixed(2)}</td><td>${r.peak_compression_mm.toFixed(2)}</td></tr>`).join('')}</tbody></table>`;
 }
 el('condition').addEventListener('change',bars);el('case').addEventListener('change',cases);bars();cases();
 </script>

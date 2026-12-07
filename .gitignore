@@ -1,7 +1,0 @@
-__pycache__/
-*.pyc
-.DS_Store
-/preview-results/
-/grip-control/results/
-/grip-control/extended-results/metrics.csv
-/grip-control/extended-results/report.html
