@@ -20,11 +20,6 @@ After the full run, open `grip-control/extended-results/report.html` in a browse
 
 ## Results and documentation
 
-- [Project report](project-report.md) covers the control design, benchmark, limitations, and references.
-- [Reproduced benchmark](grip-control/extended-results/results.md) contains the published simulation summary and [bar chart](grip-control/extended-results/strategy-success-rates.svg).
-- [中文运行说明](grip-control/EXTENDED.md) explains the experiment and how to inspect the outputs.
-- [Initial six-case simulation](grip-control/README.md) describes the earlier baseline experiment.
-
 | Strategy | Successful grasps | Success rate |
 |---|---:|---:|
 | Linear force ramp | 3,730 / 7,808 | 47.77% |
