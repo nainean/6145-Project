@@ -4,20 +4,24 @@ import csv
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import product
-import json
 from math import exp
 from pathlib import Path
 from random import Random
 from time import perf_counter
 
 from extended_outputs import write_outputs
-from fuzzy_control import ACTUATOR_RATE, GRAVITY, OPTIMIZED_PROFILE, fuzzy_rate
+from fuzzy_control import (
+    ACTUATOR_RATE, ERROR, GRAVITY, OPTIMIZED_PROFILE, OUTPUT, OUTPUT_GRID, RULES, SPEED, fuzzy_rate
+)
 
 DT = 0.004
 DURATION = 5
 STEPS = round(DURATION / DT)
 HOLD_STEPS = round(0.5 / DT)
-TAU = OPTIMIZED_PROFILE.force_time_constant
+PROFILE = OPTIMIZED_PROFILE
+TAU = PROFILE.force_time_constant
+FUZZY_CONFIG = dict(error=ERROR, speed=SPEED, output=OUTPUT, grid=OUTPUT_GRID, rules=RULES,
+                    slip_gain=PROFILE.slip_gain, output_gain=PROFILE.output_gain)
 METHODS = ("linear_ramp", "two_signal", "multi_signal")
 FRICTIONS = (0.22, 0.30, 0.42, 0.60)
 
@@ -48,7 +52,7 @@ def clamp(value, low, high):
 @lru_cache(maxsize=8192)
 def slip_rule(error_bin, speed_bin):
     # Sample the same Mamdani controller on a grid shared by both fuzzy methods.
-    return fuzzy_rate(error_bin * 0.04, speed_bin * 0.001, OPTIMIZED_PROFILE)
+    return fuzzy_rate(error_bin * 0.04, speed_bin * 0.001, PROFILE)
 
 
 def ramp(value, low, high):
@@ -180,25 +184,19 @@ def main():
     # For 10,000 trials, the first 16 cases balance extras across all three factors.
     extra_cases = set(sorted(cases, key=lambda case: (sum(case) % len(CONDITIONS), case))[:extra_count])
     start = perf_counter()
-    rows, examples = [], []
+    rows = []
     for specimen_id, specimen in enumerate(SPECIMENS):
         for friction_id, friction in enumerate(FRICTIONS):
             for condition_id, condition in enumerate(CONDITIONS):
                 case_id = 16*specimen_id + 4*friction_id + condition_id
-                sample = dict(object=specimen.name, friction=friction, condition=condition,
-                              force_limit=specimen.force_limit, compression_limit=specimen.compression_limit*1000,
-                              traces={})
                 case_key = (specimen_id, friction_id, condition_id)
                 for replicate in range(base_count + (case_key in extra_cases)):
                     seed = 12467 + 100000*case_id + replicate
                     env = environment(specimen, friction, condition, seed)
                     for method in METHODS:
-                        result, trace = simulate(specimen, method, env, replicate == 0)
+                        result, _ = simulate(specimen, method, env)
                         rows.append(dict(object=specimen.name, friction=friction, condition=condition,
                                          replicate=replicate+1, seed=seed, method=method, **result))
-                        if trace:
-                            sample["traces"][method] = dict(points=trace, result=result)
-                examples.append(sample)
         print(f"Finished {specimen.name}: {len(rows):,} runs in {perf_counter()-start:.1f} s", flush=True)
     args.output.mkdir(parents=True, exist_ok=True)
     with (args.output / "metrics.csv").open("w", newline="", encoding="utf-8") as out:
@@ -216,14 +214,9 @@ def main():
                                 dropped=sum(r["dropped"] for r in feasible),
                                 compressed=sum(r["compression_exceeded"] for r in feasible)))
     runtime = round(perf_counter()-start, 2)
-    payload = dict(runtime=runtime, runs=len(rows), trials_per_strategy=trials,
-                   min_repeats=base_count, max_repeats=base_count + bool(extra_count),
-                   summary=summary, examples=examples)
-    template = Path(__file__).with_name("extended_report.html").read_text(encoding="utf-8")
-    (args.output / "report.html").write_text(template.replace("__DATA__", json.dumps(payload)), encoding="utf-8")
-    write_outputs(args.output, summary, trials, len(rows), runtime)
+    write_outputs(args.output, summary, trials, len(rows), runtime, FUZZY_CONFIG)
     print(f"{len(rows):,} runs in {runtime:.2f} s. Results: {args.output}")
-    print(f"Open {args.output / 'report.html'} or {args.output / 'results.md'}")
+    print(f"Open {args.output / 'report.ipynb'} or {args.output / 'results.md'}")
     print([row for row in summary if row["condition"] == "All"])
 
 

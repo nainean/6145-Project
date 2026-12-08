@@ -1,5 +1,7 @@
 """Create stand-alone figures and a Markdown summary for one simulation run."""
 from html import escape
+import json
+from pathlib import Path
 
 METHOD_LABELS = {
     "linear_ramp": "Linear force ramp",
@@ -65,11 +67,48 @@ def success_rate_svg(overall, trials):
     return "\n".join(parts) + "\n"
 
 
-def write_outputs(folder, summary, trials, runs, runtime):
+def write_notebook(folder, config, chart, trials, feasible):
+    template = Path(__file__).with_name("grip-control-demo.ipynb")
+    notebook = json.loads(template.read_text(encoding="utf-8"))
+    cells = {cell["id"]: cell for cell in notebook["cells"]}
+    cells["grip-01"]["source"] = [
+        "# Prosthetic grip control simulation report\n\n",
+        f"This run evaluated each strategy on **{trials:,} paired trials**, "
+        f"of which **{feasible:,}** were statically feasible.\n\n",
+        "The result chart is saved below. Open this report in JupyterLab or VS Code "
+        "and use **Run All** for the five-input slider demo. This notebook does not "
+        "need the CSV or the project source files to display its results.",
+    ]
+    config_data = json.dumps(config)
+    cells["grip-02"]["source"] = [
+        "import json\n",
+        f"config = json.loads({config_data!r})",
+    ]
+    cells["grip-05"]["source"] = [
+        "## 2. Overall grasp success rates\n\n",
+        "The chart compares the three strategies on the same statically feasible trials.",
+    ]
+    figure = cells["grip-06"]
+    figure["source"] = ["from IPython.display import SVG, display\n", f"display(SVG(data={chart!r}))"]
+    figure["outputs"] = [
+        {"output_type": "display_data", "metadata": {}, "data": {"image/svg+xml": chart}}
+    ]
+    cells["grip-07"]["source"] = [
+        "## 3. Reproduce this run\n\n",
+        "Use Python 3 from the repository root.\n\n",
+        "```sh\n",
+        f"python3 grip-control/extended.py --trials-per-strategy {trials}\n",
+        "```",
+    ]
+    (folder / "report.ipynb").write_text(json.dumps(notebook, indent=1, ensure_ascii=False) + "\n",
+                                           encoding="utf-8")
+
+
+def write_outputs(folder, summary, trials, runs, runtime, config):
     overall = [row for row in summary if row["condition"] == "All"]
-    (folder / "strategy-success-rates.svg").write_text(
-        success_rate_svg(overall, trials), encoding="utf-8"
-    )
+    chart = success_rate_svg(overall, trials)
+    (folder / "strategy-success-rates.svg").write_text(chart, encoding="utf-8")
+    write_notebook(folder, config, chart, trials, overall[0]["feasible"])
 
     lines = [
         "# Grip control simulation results",
@@ -117,8 +156,8 @@ def write_outputs(folder, summary, trials, runs, runtime):
         f"python3 grip-control/extended.py --trials-per-strategy {trials}",
         "```",
         "",
-        "Open [the interactive report](report.html) to filter outcomes and inspect the force, slip, "
-        "compression, load and friction curves. Use the [SVG chart](strategy-success-rates.svg) in slides "
+        "Open [the result notebook](report.ipynb) for the five-input slider demo and comparison chart. "
+        "Use the [SVG chart](strategy-success-rates.svg) in slides "
         "or use the [trial-level CSV](metrics.csv) for further analysis.",
     ]
     (folder / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
